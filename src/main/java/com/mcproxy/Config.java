@@ -85,7 +85,7 @@ public final class Config {
         public int max = 1;
     }
 
-    /** Tab 玩家名后面挂统计。数据来自 Hypixel 公共 API。 */
+    /** Tab 玩家名后面显示 FKDR。数据来自 Hypixel 公共 API。 */
     public static final class Tab {
         /** 第三方统计接口默认根地址。改这里即可，不要在调用侧再写一份。 */
         public static final String DEFAULT_THIRD_PARTY_BASE_URL = "https://api.khadow.lol";

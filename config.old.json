@@ -63,7 +63,7 @@
   },
 
   "tab": {
-    "enabled": true,                 // Tab 名字后面挂统计，改 true 才生效
+    "enabled": true,                 // Tab 名字后面显示 FKDR，改 true 才生效
     "hypixelApiKey": "",              // ← 游戏里输 /api new 生成；每天 300 次额度
     "apiBase": "https://api.hypixel.net/v2",
     // 数据源：official=官方 / thirdparty=第三方 / auto=官方不行就切第三方

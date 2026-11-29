@@ -1,6 +1,6 @@
 # HypixelTranslate-Proxy
 
-> Minecraft Java 1.8.9（协议 47）本地代理 · 聊天双向翻译 · Tab 挂统计
+> Minecraft Java 1.8.9（协议 47）本地代理 · 聊天双向翻译 · Tab FKDR 显示
 
 ![Java](https://img.shields.io/badge/Java-17%2B-007396?logo=openjdk&logoColor=white)
 ![Minecraft](https://img.shields.io/badge/Minecraft-1.8.9%20(protocol%2047)-62B47A)
@@ -22,14 +22,14 @@
 | 链路 | L4 哑管道，只改握手里的域名，其余原样转发 | 本地终结客户端连接，再独立登录上游 |
 | 能看到聊天 | 不能，全链路密文 | 能，明文就产生在本机 |
 | 代价 | 无 | 一个微软账号同时只能顶一个会话；本机要跑 Java |
-| 用途 | 单纯改善线路 | 翻译 / 改包 / 挂统计 |
+| 用途 | 单纯改善线路 | 翻译 / 改包 / Tab FKDR |
 
 ## 功能
 
 - **收消息翻译**：服务器消息翻成 `translate.targetLanguage`（默认中文 `zh-CN`，可改）；译文固定在原文下一行（`└ …`），按原文顺序排队，不互相穿插。
 - **发消息翻译**：你打的文字翻成 `outgoingTargetLanguage`（默认英文 `en`，可改）再发出去；`/pc`、`/msg` 这类聊天命令只翻正文，命令和玩家名原样。
 - **不浪费 token**：黑话（`gg`/`lol`/`ez`…）、短句、重复刷屏、`[NPC]` 对话、非玩家聊天默认跳过；已是目标语言的不翻。
-- **Tab 挂统计**：玩家名后加 FKDR 等数据，不影响头顶名牌。数据源支持 Hypixel 官方 API / 第三方统计站 / auto 降级。
+- **Tab FKDR 显示**：玩家名后加 FKDR 等数据，不影响头顶名牌。数据源支持 Hypixel 官方 API / 第三方统计站 / auto 降级。
 - **作弊提醒**：第三方接口带回 Urchin 作弊标记时，在自己聊天栏提示一行（挂在 Tab 模块下，`tab.enabled=true` 才生效），同一玩家每局一次、只有自己可见。
 - **服务器列表 MOTD**：可自定义文字、颜色码、显示人数。
 - **断线联动**：客户端断开立刻断上游，上游踢人立刻断本地，不残留挂机。

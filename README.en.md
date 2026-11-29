@@ -32,8 +32,8 @@ Chat reading, translation and display-name rewriting only. No packet automation,
 - **Outgoing chat**: your text is translated to `outgoingTargetLanguage` (default `en`) before sending; for chat commands (`/pc`, `/msg`, …) only the body is translated, the command and player name are kept.
 - **Token friendly**: slang (`gg`, `lol`, `ez`…), very short lines, repeated spam, `[NPC]` dialogue and non-player messages are skipped. With `targetLanguage` set to English, pure-English lines are skipped too — only lines containing Chinese/Japanese/Russian or accented letters go to the model.
 - **Reasoning off by default**: requests use the provider's lowest/no-thinking setting — `thinking=disabled` on DeepSeek, `reasoning.enabled=false` on OpenRouter, and the lowest `reasoning_effort` on OpenAI/Groq; any other OpenAI-compatible endpoint first tries `reasoning_effort=none`. If a model forbids it (mandatory reasoning or unknown parameter), the parameter is dropped and the request retried instead of failing.
-- **Tab stats**: FKDR and friends appended to each name; nameplates untouched. Data from the official Hypixel API, a third-party stats site, or `auto` fallback.
-- **Cheat warning**: when the third-party source returns an Urchin flag, a single local chat line tells you who it is (once per player per round — reset when the round changes, visible only to you). Requires `tab.enabled = true`; the settings live under `tab.cheatWarn`.
+- **Tab FKDR**: FKDR and friends appended to each name; nameplates untouched. Data from the official Hypixel API, a third-party stats site, or `auto` fallback.
+- **Cheat detection**: when the third-party source returns an Urchin flag, a single local chat line tells you who it is (once per player per round — reset when the round changes, visible only to you). Requires `tab.enabled = true`; the settings live under `tab.cheatWarn`.
 - **Custom MOTD** for the multiplayer list.
 - **Lifecycle binding**: client disconnect kills the upstream session, and vice versa.
 
@@ -47,8 +47,8 @@ One command per feature: `/htp <feature> on|off`. `on` enables, `off` disables.
 |---|---|
 | `translate` | Master translation switch (incoming + outgoing) |
 | `outgoing` | Outgoing translation; requires `translate` to be on |
-| `tab` | Tab stats |
-| `cheat` | Cheat warnings; requires `tab` to be on |
+| `tab` | Tab FKDR |
+| `cheat` | Cheat detections; requires `tab` to be on |
 | `/htp status` | Show the current state of all four switches |
 
 Type `/htp ` and press Tab to complete feature names; press Tab again to complete `on/off`. The switches change the running config in memory and are not written back to `config.json`.
@@ -76,7 +76,7 @@ java -jar target/HypixelTranslate-Proxy.jar
 
 The build produces a shaded, runnable fat jar.
 
-First run generates `config.json`, prints a Microsoft device code (open <https://www.microsoft.com/link>), and stores the token in `auth.json`. Then set at least `translate.apiKey`, and `tab.hypixelApiKey` if you want Tab stats.
+First run generates `config.json`, prints a Microsoft device code (open <https://www.microsoft.com/link>), and stores the token in `auth.json`. Then set at least `translate.apiKey`, and `tab.hypixelApiKey` if you want Tab FKDR.
 
 The first-run template follows the **Windows UI language**:
 
@@ -124,12 +124,12 @@ Keep the handshake hostname at its default `mc.hypixel.net` — Hypixel routes b
 3. If team packets arrive after the player-list packet, the first Tab frame may briefly lack the team prefix/colour; the proxy refreshes within about 500 ms, so a white frame can still flash very briefly.
 4. Limited translation throughput: 4 workers plus a per-message timeout; heavy spam drops translations.
 5. Shared exit IP with public accelerator IPs may affect the server's risk scoring.
-6. Tab stats cache lives only for the current session; a reconnect queries again.
+6. Tab FKDR cache lives only for the current session; a reconnect queries again.
 7. A local LLM endpoint without an API key only works for incoming chat — outgoing CJK text is not intercepted when `apiKey` is empty (any non-empty placeholder works).
-8. Core paths have been tested on real Hypixel: Microsoft login/sessionserver, accelerator routing, displayName rendering with the real Tab structure, Tab stats, chat translation, and Urchin cheat warnings. Long-run stability is not covered by this test.
+8. Core paths have been tested on real Hypixel: Microsoft login/sessionserver, accelerator routing, displayName rendering with the real Tab structure, Tab FKDR, chat translation, and Urchin cheat detections. Long-run stability is not covered by this test.
 9. Urchin cheat flags' hit rate and false positives depend on the third-party database; they are shown exactly as the API returns them. `confirmed_cheater` is not an official ban record — treat it as a hint only.
 
-## Cheat warning (`tab.cheatWarn`)
+## Cheat detection (`tab.cheatWarn`)
 
 A part of the Tab module: it only works when `tab.enabled = true`. Tab off means no lookup, no warning.
 

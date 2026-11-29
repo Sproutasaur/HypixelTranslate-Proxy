@@ -213,13 +213,30 @@ public final class Translator {
         if (isEcho(key)) return;
         if (nothingToTranslate(key)) return;
         if (tooShortToTranslate(key)) return;
-        if (cfg.translate.skipOwnMessages && isOwnMessage(key)) return;
+        if (cfg.translate.skipOwnMessages && isOwnMessage(key)) {
+            return;
+        }
+        // 频道前缀（Party > / 队伍 > / Guild > ...）+ 正文已经是中文 → 本来就看得懂，别翻
+        String body = bodyOf(key);
+        if (cfg.translate.skipIfAlreadyTarget && !body.isEmpty()
+                && ChatText.isMostlyCjk(body)
+                && body.length() < key.length()) {
+            return;
+        }
 
-        if (cfg.translate.skipIfAlreadyTarget && isTargetLanguage(key)) return;
+        // 判定"已经就是目标语言"必须只看正文：整行里还带着 Party > [VIP] YousLucky: 这些
+        // 英文字母，中文句子会被算成不到一半汉字，于是又被送去翻一遍。
+        if (cfg.translate.skipIfAlreadyTarget && isTargetLanguage(bodyOf(key))) return;
 
-        String cached = cache.get(key);
+        // 只把玩家说的话交给模型：频道前缀和"名字:"原样留着，
+        // 否则模型会把 "Party >" 翻成 "队伍 >"，整行看起来像被重写了一遍。
+        String prefix = speakerPrefix(key);
+        String say = key.substring(prefix.length()).trim();
+        if (say.isEmpty()) return;
+
+        String cached = cache.get(say);
         if (cached != null) {
-            callback.accept(cached);
+            callback.accept(prefix + cached);
             return;
         }
 
@@ -231,13 +248,13 @@ public final class Translator {
 
         exec.execute(() -> {
             try {
-                String translated = llm.translate(key, cfg.translate.targetLanguage);
+                String translated = llm.translate(say, cfg.translate.targetLanguage);
                 if (translated == null) return;
-                if (translated.equals(key)) return;
-                cache.put(key, translated);
-                String brief = key.length() > 90 ? key.substring(0, 90) + "…" : key;
+                if (translated.equals(say)) return;
+                cache.put(say, translated);
+                String brief = say.length() > 90 ? say.substring(0, 90) + "…" : say;
                 System.out.println("[译] " + brief + "  =>  " + translated);
-                callback.accept(translated);
+                callback.accept(prefix + translated);
                 done.incrementAndGet();
             } finally {
                 inflight.decrementAndGet();
@@ -253,6 +270,13 @@ public final class Translator {
      */
     public void submitOutgoing(String plain, Consumer<String> callback) {
         if (!cfg.translate.enabled || callback == null || plain == null) return;
+
+        // 开关关掉时这里就是最后一道闸：不查缓存、不排队、不请求模型，直接按原文返回。
+        // 之前只靠上层判断，任何一条漏掉的分支都会让"关掉了还在翻"。
+        if (!cfg.translate.translateOutgoing) {
+            callback.accept(plain);
+            return;
+        }
 
         String key = plain.replace('\u00a0', ' ').trim();
         if (key.isEmpty() || key.length() > 100) return;
@@ -315,7 +339,7 @@ public final class Translator {
         if (nothingToTranslate(key)) return true;
         if (tooShortToTranslate(key)) return true;
         if (cfg.translate.skipOwnMessages && isOwnMessage(key)) return true;
-        return cfg.translate.skipIfAlreadyTarget && isTargetLanguage(key);
+        return cfg.translate.skipIfAlreadyTarget && isTargetLanguage(bodyOf(plain));
     }
 
     /**
@@ -378,6 +402,27 @@ public final class Translator {
     }
 
     /** 去掉 "Steve: " / "<Steve> " / "[MVP+] Steve: " 这类前缀，只看真正说的内容。 */
+    /** 去掉"前缀 + 说话人"后的正文，判定语言用。 */
+    /** 说话人前缀，含 "名字:" 之后的那个空格；找不到说话人就返回空串（整行都当正文）。 */
+    private static String speakerPrefix(String plain) {
+        if (plain == null || plain.isEmpty()) return "";
+        java.util.regex.Matcher m = SPEAKER_ANY.matcher(plain);
+        int end = -1;
+        while (m.find()) {
+            if (!NOT_A_NAME.contains(m.group(1).toLowerCase(java.util.Locale.ROOT))) end = m.end();
+        }
+        if (end < 0) return "";
+        int i = end;
+        while (i < plain.length() && plain.charAt(i) == ' ') i++;
+        return plain.substring(0, i);
+    }
+
+    private static String bodyOf(String plain) {
+        if (plain == null) return "";
+        String body = stripNamePrefix(plain.trim());
+        return body == null ? "" : body;
+    }
+
     private static String stripNamePrefix(String text) {
         String t = ChatText.stripFormatting(text == null ? "" : text);
 
@@ -434,7 +479,21 @@ public final class Translator {
         String me = ownName;
         if (me == null || me.isEmpty() || plain == null) return false;
         String who = speakerOf(plain);
-        return who != null && who.toLowerCase().equals(me);
+        if (who != null && who.toLowerCase().equals(me)) return true;
+        // 带段位/队伍标记时 speakerOf 可能取不到，兜底看整行有没有自己的名字
+        String flat = plain.toLowerCase(java.util.Locale.ROOT);
+        String raw = ownNameRaw == null ? "" : ownNameRaw.toLowerCase(java.util.Locale.ROOT);
+        if (raw.isEmpty()) return false;
+        int idx = flat.indexOf(raw);
+        while (idx >= 0) {
+            int before = idx - 1;
+            int after = idx + raw.length();
+            boolean leftOk = before < 0 || !Character.isLetterOrDigit(flat.charAt(before)) && flat.charAt(before) != '_';
+            boolean rightOk = after >= flat.length() || !Character.isLetterOrDigit(flat.charAt(after)) && flat.charAt(after) != '_';
+            if (leftOk && rightOk) return true;
+            idx = flat.indexOf(raw, idx + 1);
+        }
+        return false;
     }
 
     /** 登录成功后设置代理自己的账号名，用于识别"自己说的话"。 */

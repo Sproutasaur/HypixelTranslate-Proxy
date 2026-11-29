@@ -76,7 +76,7 @@ public final class ProxyServer {
             System.out.println("  账号:      " + auth.name());
             System.out.println("  翻译:      " + (cfg.translate.enabled
                     ? cfg.translate.targetLanguage + " via " + cfg.translate.model : "关闭"));
-            System.out.println("  Tab 统计:  " + (cfg.tab.enabled
+            System.out.println("  Tab FKDR:  " + (cfg.tab.enabled
                     ? cfg.tab.stat + " · 数据源 " + cfg.tab.dataSource : "关闭"));
             System.out.println("  作弊提醒:  " + (cfg.tab.enabled && cfg.tab.cheatWarn != null
                     && cfg.tab.cheatWarn.enabled

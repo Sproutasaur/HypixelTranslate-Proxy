@@ -69,7 +69,7 @@
   },
 
   "tab": {
-    // Append stats after each Tab name. Set enabled to false if you do not want it.
+    // Show FKDR after each Tab name. Set enabled to false if you do not want it.
     "enabled": false,
 
     // Generate one in game with /api new; replace it when the quota runs out.
@@ -94,7 +94,7 @@
     // Number colour: §b aqua, §e yellow, §a green, §c red, §6 gold.
     "valueColor": "§b",
 
-    // Cheat warning: reads Urchin flags returned by the third-party API and prints
+    // Cheat detection: reads Urchin flags returned by the third-party API and prints
     // one line in your own chat. Requires tab.enabled = true.
     // Only the third-party API carries these fields, so it can only fire when:
     //   1) dataSource = thirdparty — every lookup is third-party;

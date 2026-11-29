@@ -29,7 +29,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Tab 名字后面挂统计。
+ * Tab 名字后面显示 FKDR。
  *
  * 1.8 的玩家列表包（0x38）有一个独立字段 displayName，Tab 那一行是
  * "队伍前缀 + displayName + 队伍后缀"。所以只改 displayName 就能在名字后加字，
@@ -124,6 +124,8 @@ public final class TabStats {
     private final Map<String, Integer> retryTries = new ConcurrentHashMap<>();
 
     private final AtomicInteger done = new AtomicInteger();
+    /** 当前"局"的代号。换局时 +1，旧局还没查完的任务一律作废。 */
+    private final AtomicInteger round = new AtomicInteger();
 
     /**
      * 令牌桶。以前是"整分钟计数器"，一分钟的额度会被进服瞬间打光，
@@ -291,7 +293,7 @@ public final class TabStats {
 
         for (Add a : adds) {
             if (closed.get()) return;
-            if (npcLike(a)) continue;        // Tab 里的 NPC 也不挂统计、不查接口
+            if (npcLike(a)) continue;        // Tab 里的 NPC 也不显示 FKDR、不查接口
             String cacheKey = uuidKey(a.uuid);
             String apiUuid = hexUuid(a.uuid);
             if (cacheKey == null || apiUuid == null || a.name == null || a.name.isEmpty()) continue;
@@ -322,10 +324,11 @@ public final class TabStats {
             // 先占个位，不然新人进 Tab 后要干等好几秒才出现统计
             if (cfg.tab.enabled && cfg.tab.showPlaceholder) assertDisplay(a, "…", null);
 
+            int myRound = round.get();
             try {
                 exec.execute(() -> {
                     try {
-                        if (closed.get()) return;
+                        if (closed.get() || myRound != round.get()) return;
                         // 官方冷却中（限速/当日额度用完）时，纯官方模式才停；
                         // auto 模式要照常走第三方，不然额度一满就"只有大厅有统计"。
                         if (System.currentTimeMillis() < cooldownUntil && "official".equals(mode)) {
@@ -392,9 +395,11 @@ public final class TabStats {
     private void requestUrchin(Add a, String cacheKey) {
         if (closed.get()) return;
         if (inflight.putIfAbsent(cacheKey, Boolean.TRUE) != null) return;
+        int myRound = round.get();
         try {
             exec.execute(() -> {
                 try {
+                    if (myRound != round.get()) return;
                     if (closed.get()) return;
                     if (!takeBudget(1500)) return;   // Tab 下次刷新还会再问，不必堆重试
                     Queried q = fetchThirdParty(a.name);
@@ -471,7 +476,7 @@ public final class TabStats {
      * 1.8.9 客户端画 Tab 行是有条件的：玩家信息里有 displayName 就直接用，
      * 没有才去套 scoreboard 队伍（前缀 + 名字 + 后缀，名字染队伍颜色）。
      * Hypixel 这类服的名字颜色和队伍标签就放在队伍里，displayName 是空的。
-     * 我们为了挂统计必须下发 displayName，一下发客户端就不套队伍了 ——
+     * 我们为了显示 FKDR 必须下发 displayName，一下发客户端就不套队伍了 ——
      * 所以名字会变纯白、队伍前缀全丢。这里分两种情况兜住。
      */
     /** MC 的 16 个颜色名，下标就是协议里的颜色值 */
@@ -529,16 +534,38 @@ public final class TabStats {
         for (Add a : adds) {
             if (a.name != null && roundNames.contains(a.name.toLowerCase(java.util.Locale.ROOT))) known++;
         }
-        if (known * 4 <= adds.size() && (!warned.isEmpty() || warnSent.get() > 0)) {
+        if (known * 4 <= adds.size()) {
+            // Tab 大换血 = 换了大厅/进了新一局。上一局没查完的任务作废，
+            // 否则新的人要排在旧队列后面，进游戏后要干等很久才有统计。
+            cancelPendingRound(adds.size(), known);
             warned.clear();
             warnSent.set(0);
-            log.debug("[warn] 检测到换局（{} 人里只认识 {} 个），重置提示计数", adds.size(), known);
         }
         roundNames.clear();
         for (Add a : adds) {
             if (a.name != null && !a.name.isEmpty()) {
                 roundNames.add(a.name.toLowerCase(java.util.Locale.ROOT));
             }
+        }
+    }
+
+    /**
+     * 丢掉上一局还没落地的任务：局代号 +1 让在跑的旧任务直接退出，
+     * 重试队列和线程池排队也一起清掉，别占着这一局的额度。
+     */
+    private void cancelPendingRound(int total, int known) {
+        int dropped = retry.size();
+        round.incrementAndGet();
+        retry.clear();
+        retryTries.clear();
+        inflight.clear();
+        if (exec instanceof java.util.concurrent.ThreadPoolExecutor tpe) {
+            int queued = tpe.getQueue().size();
+            tpe.getQueue().clear();
+            log.debug("[tab] 换局：丢弃旧任务 重试={} 排队={} （{} 人里只认识 {} 个）",
+                    dropped, queued, total, known);
+        } else {
+            log.debug("[tab] 换局：丢弃旧任务 重试={} （{} 人里只认识 {} 个）", dropped, total, known);
         }
     }
 

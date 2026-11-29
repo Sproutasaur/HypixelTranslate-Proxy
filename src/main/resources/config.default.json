@@ -38,7 +38,7 @@
   },
 
   "tab": {
-    // Tab 玩家名后面挂统计，不想用就把 enabled 改 false
+    // Tab 玩家名后面显示 FKDR，不想用就把 enabled 改 false
     "enabled": false,
     "hypixelApiKey": "",             // 游戏里输 /api new 生成；额度用完就换
     // 数据源：official=只用 Hypixel 官方 ；thirdparty=只用第三方统计站 ；auto=官方不行就自动切第三方

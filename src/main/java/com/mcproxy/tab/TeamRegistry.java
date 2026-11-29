@@ -20,7 +20,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * 我们为了在名字后面挂 FKDR，必须给客户端下发一个 displayName；
  * 一旦下发，客户端就再也不会去套队伍了 —— 结果就是名字全白、前缀和队伍颜色全消失。
  *
- * 所以这里把队伍信息抄一份，挂统计的时候自己拼回去。
+ * 所以这里把队伍信息抄一份，显示 FKDR 的时候自己拼回去。
  */
 public final class TeamRegistry {
 
