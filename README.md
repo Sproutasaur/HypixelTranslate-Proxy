@@ -93,7 +93,7 @@ Windows 也可以直接用仓库根目录的 `Start.bat`：右键「以管理员
 }
 ```
 
-握手域名保持默认的 `mc.hypixel.net` —— Hypixel 按握手里的域名路由，配置文件里不写就是它，别改成加速商的域名。
+握手域名：直连和纯 IP 中转保持 `mc.hypixel.net`（Hypixel 按它路由）；**只有线路明确要求按域名校验握手时**才改成线路给的域名，例如 `handshakeHost: "加速商域名"`。填 IP 会被服务器拒掉。
 
 ## 自定义披风（OptiFine / Badlion）
 
@@ -147,10 +147,10 @@ Windows 也可以直接用仓库根目录的 `Start.bat`：右键「以管理员
 | `targetLanguage` | `zh-CN` | 收到的消息翻成什么语言，`en` / `ja` 等随便填 |
 | `model` | `deepseek-flash` | 模型名；接口按 `{baseUrl}/chat/completions` 调用，`baseUrl` 默认 `https://api.deepseek.com` |
 | `appendWaitMs` | `250` | 原文最多压多久等译文（毫秒），超时先显示原文 |
-| `translateOutgoing` | `true` | 把中文发出去前翻成外语 |
+| `translateOutgoing` | `true` | 发出的消息不是目标语言就翻成 `outgoingTargetLanguage` |
 | `outgoingTargetLanguage` | `en` | 发出去翻成什么语言 |
 | `onlyPlayerChat` | `true` | 只翻能认出「名字: 内容」的玩家聊天 |
-| `skipShortMessages` | `10` | 去掉名字后字母数 ≤ 该值的短句不翻，`0` 关闭 |
+| `skipShortMessages` | `3` | 去掉名字后字母数 ≤ 该值的短句不翻，`0` 关闭 |
 | `dedupSeconds` | `60` | 同一句多少秒内重复出现不再翻，`0` 关闭 |
 | `skipPrefixes` | `["[NPC]"]` | 这些开头的消息不翻；Tab 里这类 NPC 也不查统计 |
 | `skipWords` | gg/lol/ez… | 整条消息只由这些词组成就不翻；清空 `[]` 关闭 |
@@ -230,7 +230,7 @@ Windows 也可以直接用仓库根目录的 `Start.bat`：右键「以管理员
 
 ### 上游登录（完整 1.8.9 流程）
 
-1. `Handshake(0x00)` → `LoginStart(0x00)`，名字用代理账号名，握手域名用默认的 `mc.hypixel.net`
+1. `Handshake(0x00)` → `LoginStart(0x00)`，名字用代理账号名，握手域名用 `handshakeHost`（默认 `mc.hypixel.net`，按域名校验的线路填线路域名）
 2. `EncryptionRequest(0x01)`：生成 16 字节 shared secret，用服务端 RSA 公钥加密 secret 与 verifyToken
 3. 计算 `sha1(serverId + secret + publicKey)`，调用 sessionserver 的 join 接口（阻塞 HTTP 丢到独立线程池，不占用 Netty eventLoop）
 4. 回 `EncryptionResponse(0x01)`，启用 **AES/CFB8**（key = IV = shared secret），加解密在帧层之前
@@ -241,8 +241,8 @@ Windows 也可以直接用仓库根目录的 `Start.bat`：右键「以管理员
 
 - 下行 `0x02`：解析 JSON 组件（含 `translate` 键）拍平成 `Steve: 内容`，过滤后送翻译接口；`ChatOutbox` 按 seq 出队，先发原包，再发 `└ 译文`。
 - 译文行固定用 `CHAT` 位置：1.8.9 的 `SYSTEM` 位置是「固定行号」通道，新消息会顶掉上一条同位置的，原文和译文会互相吃掉。
-- 上行 `0x01`：只有含中日韩文字才翻，且要求 `apiKey` 非空；长度超过 100 字符或 `!` 开头不处理。
-- 聊天命令白名单：`pc ac gc sc shout p party g guild o officers msg m w tell whisper r reply me channel c`。只翻第一个汉字之后的正文，命令与玩家名原样；其它命令（`/spawn`、`/gift`）完全不碰。
+- 上行 `0x01`：不是 `outgoingTargetLanguage` 的消息才翻（纯英文目标时纯英文原样发），要求 `apiKey` 非空；长度超过 100 字符或 `!` 开头不处理。
+- 聊天命令白名单：`pc ac gc sc shout p party g guild o officers msg m w tell whisper r reply me channel c`。只翻命令/玩家名之后的正文，命令与玩家名原样；其它命令（`/spawn`、`/gift`）完全不碰。
 - 兜底：翻译超时、失败或队列满 → 原消息照发，不丢消息。
 
 ### Tab
@@ -269,7 +269,7 @@ Windows 也可以直接用仓库根目录的 `Start.bat`：右键「以管理员
 5. **走公共加速IP 时出口 IP 是共享的**，服务器侧风控可能受影响。
 6. **Tab 统计缓存只在当前会话内**：重连后会用同一份额度重新查一遍。
 7. **作弊提醒只在第三方数据源下有效**：官方 `/player` 接口没有 Urchin 字段，纯 `official` 模式不会提示。
-8. **无鉴权的本地接口（Ollama 等）只能用于收消息翻译**：`apiKey` 为空时代理不会拦截要发出去的中文，填任意非空字符串可绕过。
+8. **无鉴权的本地接口（Ollama 等）需在 `apiKey` 填任意非空字符串**：否则收发两个方向都不翻译。
 9. **核心链路已在真实 Hypixel 实测**：微软账号登录与 sessionserver、加速IP、真实 Tab 结构下的 displayName 效果、Tab 统计、聊天翻译与 Urchin 作弊提醒均已跑通；长时间挂机稳定性不在本次验证范围内。
 10. **Urchin 作弊标记的命中率和误报取决于第三方库**：只按第三方接口原样展示，`confirmed_cheater` 也不等于官方封号，仅作参考。
 
@@ -284,6 +284,8 @@ Windows 也可以直接用仓库根目录的 `Start.bat`：右键「以管理员
 **能给朋友用吗？** 不能：一个微软账号同一时间只能顶一个会话。
 
 **支持 1.9 以上吗？** 不支持，协议号写死 47。
+
+**披风不显示？** 确认 `capes/你的游戏名.png` 文件名正确、hosts 两行已加、`cape.enabled=true`，并且**完全重启过游戏**（只重连不刷新 OptiFine 缓存）。Badlion 首次启动代理后还要重启一次启动器，让自动设置的 `JAVA_TOOL_OPTIONS` 生效。
 
 ## 免责声明
 
@@ -300,6 +302,8 @@ src/main/java/com/mcproxy/
 ├── Config.java              配置模型（默认值 + 缺失字段兜底）
 ├── ProxyServer.java         监听客户端
 ├── Session.java             一次会话：两条连接绑一条命
+├── CapeServer.java          本地 OptiFine/Badlion 披风服务（80 + 443）
+├── Srv.java                 上游 SRV 解析
 ├── auth/AuthService.java    微软设备码登录 + sessionserver join
 ├── proto/                   VarInt / 帧 / 压缩 / AES / 两侧 handler / Tab 探针
 ├── chat/                    组件拍平、模型客户端、翻译队列、聊天出口队列
