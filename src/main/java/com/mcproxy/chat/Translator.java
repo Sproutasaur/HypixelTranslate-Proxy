@@ -55,12 +55,15 @@ public final class Translator {
      */
     public String echoOrigin(String plain) {
         if (echo.isEmpty() || plain == null) return null;
-        Echo e = echo.get(normBody(plain));
+        String k = normBody(plain);
+        Echo e = echo.get(k);
         if (e == null) return null;
         if (System.currentTimeMillis() - e.at > 60_000L) {
-            echo.remove(normBody(plain));
+            echo.remove(k, e);
             return null;
         }
+        // 只认自己账号发的行：别的玩家在 60 秒内说同一句不能被当成自己的回声
+        if (!isOwnMessage(plain)) return null;
         return e.origin;
     }
 
@@ -216,16 +219,10 @@ public final class Translator {
         if (cfg.translate.skipOwnMessages && isOwnMessage(key)) {
             return;
         }
-        // 频道前缀（Party > / 队伍 > / Guild > ...）+ 正文已经是中文 → 本来就看得懂，别翻
-        String body = bodyOf(key);
-        if (cfg.translate.skipIfAlreadyTarget && !body.isEmpty()
-                && ChatText.isMostlyCjk(body)
-                && body.length() < key.length()) {
-            return;
-        }
-
         // 判定"已经就是目标语言"必须只看正文：整行里还带着 Party > [VIP] YousLucky: 这些
         // 英文字母，中文句子会被算成不到一半汉字，于是又被送去翻一遍。
+        // 注意不要在这里额外按"正文是 CJK"跳过：那只有在目标语言本身就是 CJK 时才成立，
+        // 英文配置下 "Steve: 你好" 会被误跳过；CJK 目标的情况下面 isTargetLanguage 已经覆盖。
         if (cfg.translate.skipIfAlreadyTarget && isTargetLanguage(bodyOf(key))) return;
 
         // 只把玩家说的话交给模型：频道前缀和"名字:"原样留着，
@@ -263,10 +260,8 @@ public final class Translator {
     }
 
     /**
-     * 把自己发出去的消息翻成外语（默认英文），让队友看得懂。
-     *
-     * 方向和收消息相反，所以不能走 submit 那套过滤：
-     * 那些规则会认为"中文已经是目标语言"直接跳过。这里只做长度和队列保护。
+     * 把自己发出去的消息翻成目标外语（outgoingTargetLanguage，默认英文），让队友看得懂。
+     * 上层已经判断过"不是目标语言才送进来"；这里只做长度和队列保护。
      */
     public void submitOutgoing(String plain, Consumer<String> callback) {
         if (!cfg.translate.enabled || callback == null || plain == null) return;
@@ -288,6 +283,8 @@ public final class Translator {
 
         String cached = cache.get(cacheKey);
         if (cached != null) {
+            // 缓存命中也要记 echo：否则 60 秒后再次发送同一句时，服务器回声认不出来
+            rememberEcho(key, cached);
             callback.accept(cached);
             return;
         }
@@ -302,7 +299,11 @@ public final class Translator {
         exec.execute(() -> {
             try {
                 String translated = llm.translate(key, target);
-                if (translated == null || translated.equals(key)) return;
+                if (translated == null) return;      // 失败：上层超时兜底会按原文发
+                if (translated.equals(key)) {         // 模型认为不用翻，直接发原文，别让玩家干等
+                    callback.accept(key);
+                    return;
+                }
                 cache.put(cacheKey, translated);
                 rememberEcho(key, translated);
                 System.out.println("[译出] " + key + "  =>  " + translated);

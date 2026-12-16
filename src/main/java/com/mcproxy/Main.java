@@ -11,9 +11,12 @@ public final class Main {
     public static void main(String[] args) throws Exception {
         Path configPath = Paths.get(args.length > 0 ? args[0] : "config.json");
 
-        System.out.println("[main] HypixelTranslate-Proxy · MC 1.8.9 · build 1129b · v1.2.4");
+        System.out.println("[main] HypixelTranslate-Proxy · MC 1.8.9 · build 1216a · v1.3.0");
 
         Config cfg = Config.load(configPath);
+
+        // 披风服务跟登录无关，先起：账号还没授权时也能看到效果
+        CapeServer.start(cfg);
 
         if (cfg.debugTab) {
             com.mcproxy.tab.TabDebug.setEnabled(true);

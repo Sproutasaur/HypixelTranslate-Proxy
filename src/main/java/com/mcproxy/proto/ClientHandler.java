@@ -135,11 +135,12 @@ public final class ClientHandler extends ChannelInboundHandlerAdapter {
                         && session.config().translate.enabled
                         && session.config().translate.apiKey != null
                         && !session.config().translate.apiKey.isBlank()) {
-                    // 只把中文翻成外语。普通聊天整句翻；/pc、/msg 这类聊天命令只翻正文，
-                    // 命令本身和玩家名原样带过去；其它命令（/spawn、/gift）一律不动。
+                    // 非目标语言的消息都翻成 outgoingTargetLanguage。普通聊天整句翻；
+                    // /pc、/msg 这类聊天命令只翻正文，命令本身和玩家名原样带过去；
+                    // 其它命令（/spawn、/gift）一律不动。
                     if (message.length() <= 100 && !message.startsWith("!")) {
-                        String[] split = splitChatCommand(message);
-                        if (split != null && com.mcproxy.chat.ChatText.hasCjk(split[1])) {
+                        String[] split = splitChatCommand(message, session.config().translate.outgoingTargetLanguage);
+                        if (split != null) {
                             sendWithTranslation(split[1], split[0], buf);
                             return;
                         }
@@ -153,7 +154,11 @@ public final class ClientHandler extends ChannelInboundHandlerAdapter {
         session.toServer(buf);
     }
 
+    /** 可开关的功能（/htp <feature> on|off） */
     private static final java.util.List<String> FEATURES =
+            java.util.List.of("translate", "outgoing", "tab", "cheat");
+    /** Tab 补全候选里额外带上只读的 status，但它不接受 on/off 参数 */
+    private static final java.util.List<String> COMPLETIONS =
             java.util.List.of("translate", "outgoing", "tab", "cheat", "status");
     private static final java.util.List<String> VALUES =
             java.util.List.of("on", "off");
@@ -272,6 +277,9 @@ public final class ClientHandler extends ChannelInboundHandlerAdapter {
         else return null;
 
         String rest = text.substring(start);
+        // 只认命令本身或带空格的参数：/htp、/htp xxx。
+        // 形如 htp123、/htpx 的补全（玩家名或别的命令）必须交还上游，不能被吞掉。
+        if (!rest.isEmpty() && !rest.startsWith(" ")) return null;
         // 光标还在命令本身：给整条候选，让客户端先补到 "/htp " 并列出功能。
         // 已经进入参数后只能给"当前这个词"的片段，否则客户端会把整条再拼一遍，
         // 结果就是 "/htp /htp translate"。
@@ -303,7 +311,7 @@ public final class ClientHandler extends ChannelInboundHandlerAdapter {
     /** 还在命令本身时给整条候选，客户端会把公共前缀补成 "/htp " 并列出来。 */
     private static java.util.List<String> commandCandidates() {
         java.util.List<String> out = new java.util.ArrayList<>();
-        for (String feature : FEATURES) out.add("/htp " + feature);
+        for (String feature : COMPLETIONS) out.add("/htp " + feature);
         return out;
     }
 
@@ -311,7 +319,7 @@ public final class ClientHandler extends ChannelInboundHandlerAdapter {
     private static java.util.List<String> featureMatches(String partial) {
         String p = partial.toLowerCase(java.util.Locale.ROOT);
         java.util.List<String> out = new java.util.ArrayList<>();
-        for (String feature : FEATURES) {
+        for (String feature : COMPLETIONS) {
             if (feature.startsWith(p)) out.add(feature);
         }
         return out;
@@ -355,33 +363,65 @@ public final class ClientHandler extends ChannelInboundHandlerAdapter {
             "pc", "ac", "gc", "sc", "shout", "p", "party", "g", "guild", "o", "officers",
             "msg", "m", "w", "tell", "whisper", "r", "reply", "me", "channel", "c");
 
+    /** 这些聊天命令第一个参数是玩家名，正文从第二个空格之后开始 */
+    private static final java.util.Set<String> PLAYER_ARG_COMMANDS = java.util.Set.of(
+            "msg", "m", "w", "tell", "whisper");
+
     /**
      * 把一条待发聊天拆成"命令前缀 + 正文"。返回 null 表示这条不翻。
      *
      *   "/msg Steve 你好"  → {"/msg Steve ", "你好"}
      *   "/pc 你好"         → {"/pc ", "你好"}
      *   "你好"             → {"", "你好"}
+     *   "hello"（目标英文）→ null（已经是目标语言）
      *   "/spawn"           → null（不是聊天命令）
      *   "/gift Steve 钻石"  → null（不在白名单，别去动命令参数）
      */
-    private static String[] splitChatCommand(String message) {
+    private static String[] splitChatCommand(String message, String outLang) {
         if (message == null || message.isEmpty()) return null;
-        if (!message.startsWith("/")) return new String[]{"", message};
+        if (!message.startsWith("/")) {
+            return shouldTranslateOutgoing(message, outLang) ? new String[]{"", message} : null;
+        }
 
         int sp = message.indexOf(' ');
         if (sp < 0) return null;
         String cmd = message.substring(1, sp).toLowerCase(java.util.Locale.ROOT);
         if (!CHAT_COMMANDS.contains(cmd)) return null;
 
-        // 命令名和玩家名都是 ASCII，正文从第一个汉字开始
-        for (int i = sp; i < message.length(); i++) {
-            if (com.mcproxy.chat.ChatText.hasCjk(String.valueOf(message.charAt(i)))) {
-                String prefix = message.substring(0, i);
-                String body = message.substring(i).trim();
-                return body.isEmpty() ? null : new String[]{prefix, body};
-            }
+        int bodyStart = sp + 1;
+        if (PLAYER_ARG_COMMANDS.contains(cmd)) {
+            int sp2 = message.indexOf(' ', bodyStart);
+            if (sp2 < 0) return null;       // 只有 "/msg 玩家"，没正文
+            bodyStart = sp2 + 1;
         }
-        return null;          // 后面全是英文，本来就不用翻
+        while (bodyStart < message.length() && message.charAt(bodyStart) == ' ') bodyStart++;
+        if (bodyStart >= message.length()) return null;
+        String prefix = message.substring(0, bodyStart);
+        String body = message.substring(bodyStart).trim();
+        if (body.isEmpty()) return null;
+        return shouldTranslateOutgoing(body, outLang) ? new String[]{prefix, body} : null;
+    }
+
+    /**
+     * 发出去的消息要不要翻：不是 outgoingTargetLanguage 就翻。
+     *  - 目标 en：纯英文（所有字母都是 ASCII）跳过；混进任何其它文字就翻；
+     *  - 目标 zh/ja/ko：大部分是 CJK 字符跳过；
+     *  - 纯数字/符号/表情（没有字母）跳过，不送模型。
+     */
+    private static boolean shouldTranslateOutgoing(String text, String outLang) {
+        if (text == null || text.isBlank()) return false;
+        boolean hasLetter = false;
+        for (int i = 0; i < text.length(); i++) {
+            if (Character.isLetter(text.charAt(i))) { hasLetter = true; break; }
+        }
+        if (!hasLetter) return false;
+        String l = outLang == null ? "" : outLang.trim().toLowerCase(java.util.Locale.ROOT);
+        if (l.isEmpty()) l = "en";
+        if (l.startsWith("en")) return !com.mcproxy.chat.ChatText.isEnglishOnly(text);
+        if (l.startsWith("zh") || l.startsWith("ja") || l.startsWith("ko")) {
+            return !com.mcproxy.chat.ChatText.isMostlyCjk(text);
+        }
+        return true;
     }
 
     /**

@@ -99,6 +99,23 @@ In game: Multiplayer → Direct Connect → `127.0.0.1:25565`.
 
 Keep the handshake hostname at its default `mc.hypixel.net` — Hypixel routes by that hostname, not by the IP you dialed.
 
+## Custom cape (OptiFine / Badlion)
+
+Only your own OptiFine cape is replaced; other players' OptiFine capes still load from the official server.
+
+1. Put a 64x32 PNG named `YourMinecraftName.png` in `capes\` next to the jar (e.g. `capes\Steve.png`).
+2. As administrator, add these two lines to `C:\Windows\System32\drivers\etc\hosts`:
+
+   ```
+   127.0.0.1 s.optifine.net
+   127.0.0.1 forward-of.badlion.net
+   ```
+
+3. Right-click `Start.bat` and choose "Run as administrator" (it stops IIS / W3SVC to free port 80, then starts the proxy). Keep `cape.enabled` as `true` in `config.json`.
+4. Fully exit and restart Minecraft before joining a server.
+
+Notes: a vanilla OptiFine 1.8.9 launcher only needs the first hosts line. Badlion uses `https://forward-of.badlion.net`; the jar embeds a local certificate and on first start creates `badlion-truststore.jks` and sets the user environment variable `JAVA_TOOL_OPTIONS`, so restart the Badlion launcher once after the first start. To disable the feature, set `cape.enabled` to `false` and remove the hosts lines.
+
 ## How it works
 
 **Client side** — the proxy deliberately never sends `EncryptionRequest`, so client → proxy traffic stays plaintext.

@@ -74,6 +74,18 @@ public final class Config {
         public int maxPerSession = 20;
     }
 
+    /** 本地 OptiFine 披风服务：把 s.optifine.net 指到本机，按玩家名返回 capes 目录里的图 */
+    public Cape cape = new Cape();
+
+    public static final class Cape {
+        /** 关着就完全不监听，什么都不做 */
+        public boolean enabled = false;
+        /** OptiFine 只认 80 端口（URL 里没有端口），Windows 上需要管理员运行 */
+        public int port = 80;
+        /** 图片目录，放在程序目录下；文件名就是玩家名，例如 YousLucky.png */
+        public String dir = "capes";
+    }
+
     /** 服务器列表里显示的 MOTD */
     public Motd motd = new Motd();
 
@@ -163,8 +175,8 @@ public final class Config {
         public int appendWaitMs = 250;
 
         /**
-         * 你发出去的中文，自动翻成外语再送出去，队友能看懂。
-         * 已经是外语的消息原样发出，不折腾。命令（/ 开头）和 ! 开头的一律不动。
+         * 你发出去的消息，只要不是 outgoingTargetLanguage 就自动翻成该语言再送出去。
+         * 已经是目标语言的消息原样发出，不折腾。非聊天命令（/ 开头）和 ! 开头的一律不动。
          */
         public boolean translateOutgoing = true;
 
@@ -216,7 +228,7 @@ public final class Config {
                 "gg", "ggwp", "wp", "ez", "ezpz", "l", "ll", "lol", "lmao", "lmfao", "rofl",
                 "xd", "omg", "kek", "kekw", "rip", "gl", "hf", "glhf", "gf",
                 "hi", "hey", "yo", "sup", "ty", "thx", "tyt", "brb", "afk", "gtg",
-                "ok", "okay", "nvm", "o7", "salute", "f", "ff", "w", "pog"
+                "ok", "okay", "nvm", "o7", "salute", "f", "ff", "w", "pog", "inc"
         };
 
         /** OpenAI 兼容接口，例如 https://api.deepseek.com/v1 */
@@ -234,12 +246,11 @@ public final class Config {
         public int cacheSize = 2000;
 
         public String systemPrompt =
-                "你是 Minecraft 聊天翻译器。把用户给出的聊天内容翻译成目标语言。"
+                "你是 Minecraft Hypixel 起床战争聊天翻译器。把用户给出的聊天内容翻译成目标语言。"
                         + "要求：只输出译文本身，不要解释、不要加引号；"
                         + "玩家名、队伍标签、数字、坐标、命令(/开头)、物品ID、颜色代码不要翻译；"
-                        + "Minecraft 黑话按玩家圈习惯处理（gg=打得漂亮，ez=轻松，wp=打得不错，"
-                        + "creeper=苦力怕，nether=下界，ender=末影）；"
-                        + "保留原来的语气，口语化，简短。";
+                        + "Minecraft 黑话按玩家圈习惯处理（ez=轻松，wp=打得不错，creeper=苦力怕，"
+                        + "nether=下界，ender=末影，mid=中岛，inc=来人了/有人摸家）；保留原来的语气，口语化。";
     }
 
     // ---------------------------------------------------------------- io
@@ -350,6 +361,9 @@ public final class Config {
         if (c.tab.concurrency <= 0) c.tab.concurrency = defaults.tab.concurrency;
 
         // 作弊提醒：旧配置没有 cheatWarn 段时补默认值（enabled 默认 true，别被 Gson 的 false 顶掉）
+        if (c.cape == null) c.cape = defaults.cape;
+        if (c.cape.port <= 0) c.cape.port = defaults.cape.port;
+        if (c.cape.dir == null || c.cape.dir.isBlank()) c.cape.dir = defaults.cape.dir;
         if (c.tab.cheatWarn == null) c.tab.cheatWarn = defaults.tab.cheatWarn;
         if (c.tab.cheatWarn.minLevel == null || c.tab.cheatWarn.minLevel.isBlank()) {
             c.tab.cheatWarn.minLevel = defaults.tab.cheatWarn.minLevel;

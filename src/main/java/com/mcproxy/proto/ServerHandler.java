@@ -186,7 +186,9 @@ public final class ServerHandler extends ChannelInboundHandlerAdapter {
             }
         }
 
-        if (cfg.translate.enabled) {
+        // apiKey 为空 = 不翻译（与上行一致）：不拦包、不排队，避免每条消息白等 appendWaitMs 并刷失败日志
+        if (cfg.translate.enabled
+                && cfg.translate.apiKey != null && !cfg.translate.apiKey.isBlank()) {
             ByteBuf copy = buf.duplicate();
             try {
                 int id = VarInt.read(copy);

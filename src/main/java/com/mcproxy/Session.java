@@ -203,17 +203,37 @@ public final class Session {
                     }
                 });
 
-        b.connect(cfg.upstreamHost, cfg.upstreamPort).addListener((ChannelFuture f) -> {
+        // 加速线路常把真实地址挂在 _minecraft._tcp 的 SRV 上，域名本身没有 A 记录。
+        // 原版客户端会自动查 SRV，这里照做；查不到就还是连配置里的 host/port。
+        java.util.List<com.mcproxy.Srv.Target> targets =
+                new java.util.ArrayList<>(com.mcproxy.Srv.candidates(cfg.upstreamHost, cfg.upstreamPort));
+        if (targets.isEmpty()) {
+            targets.add(new com.mcproxy.Srv.Target(cfg.upstreamHost, cfg.upstreamPort));
+        } else {
+            log.info("[session] SRV 候选 {}（配置 {}:{}）", targets, cfg.upstreamHost, cfg.upstreamPort);
+        }
+        connectUpstream(b, targets, 0);
+    }
+
+    /** SRV 给了多条时按顺序试，第一条连不上就换下一条。 */
+    private void connectUpstream(io.netty.bootstrap.Bootstrap b,
+                                 java.util.List<com.mcproxy.Srv.Target> targets, int index) {
+        if (index >= targets.size()) {
+            disconnectClient("代理无法连接上游 " + cfg.upstreamHost + ":" + cfg.upstreamPort
+                    + "（检查加速IP 是否可达）");
+            return;
+        }
+        com.mcproxy.Srv.Target t = targets.get(index);
+        b.connect(t.host, t.port).addListener((ChannelFuture f) -> {
             if (!f.isSuccess()) {
                 Throwable cause = f.cause();
-                log.error("[session] 连接上游 {}:{} 失败: {}", cfg.upstreamHost, cfg.upstreamPort,
+                log.warn("[session] 连接上游 {} 失败: {}", t,
                         cause == null ? "unknown" : cause.toString());
-                disconnectClient("代理无法连接上游 " + cfg.upstreamHost + ":" + cfg.upstreamPort
-                        + "（检查加速IP 是否可达）");
+                connectUpstream(b, targets, index + 1);
                 return;
             }
             server = f.channel();
-            log.info("[session] 已连接上游 {}:{}，开始握手", cfg.upstreamHost, cfg.upstreamPort);
+            log.info("[session] 已连接上游 {}，开始握手", t);
             sendHandshake(server);
         });
     }

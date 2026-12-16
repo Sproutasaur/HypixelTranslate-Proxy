@@ -27,11 +27,12 @@
 ## 功能
 
 - **收消息翻译**：服务器消息翻成 `translate.targetLanguage`（默认中文 `zh-CN`，可改）；译文固定在原文下一行（`└ …`），按原文顺序排队，不互相穿插。
-- **发消息翻译**：你打的文字翻成 `outgoingTargetLanguage`（默认英文 `en`，可改）再发出去；`/pc`、`/msg` 这类聊天命令只翻正文，命令和玩家名原样。
+- **发消息翻译**：你发出去的消息只要不是 `outgoingTargetLanguage`（默认英文 `en`，可改）就翻成该语言再发；`/pc`、`/msg` 这类聊天命令只翻正文，命令和玩家名原样。
 - **不浪费 token**：黑话（`gg`/`lol`/`ez`…）、短句、重复刷屏、`[NPC]` 对话、非玩家聊天默认跳过；已是目标语言的不翻。
 - **Tab FKDR 显示**：玩家名后加 FKDR 等数据，不影响头顶名牌。数据源支持 Hypixel 官方 API / 第三方统计站 / auto 降级。
 - **作弊提醒**：第三方接口带回 Urchin 作弊标记时，在自己聊天栏提示一行（挂在 Tab 模块下，`tab.enabled=true` 才生效），同一玩家每局一次、只有自己可见。
 - **服务器列表 MOTD**：可自定义文字、颜色码、显示人数。
+- **自定义披风**：本地按玩家名返回 `capes/<名字>.png`，支持 OptiFine 启动器和 Badlion（别人的 OptiFine 披风照常转发官方）。
 - **断线联动**：客户端断开立刻断上游，上游踢人立刻断本地，不残留挂机。
 
 ## 支持语言
@@ -58,6 +59,8 @@ java -jar target/HypixelTranslate-Proxy.jar
 ```
 
 产物是包含全部依赖的可执行 fat jar（`maven-shade-plugin`）。
+
+Windows 也可以直接用仓库根目录的 `Start.bat`：右键「以管理员身份运行」，它会切到脚本目录、停掉 IIS（`W3SVC`，释放 80 端口）再启动代理。
 
 ### 第一次运行
 
@@ -91,6 +94,37 @@ java -jar target/HypixelTranslate-Proxy.jar
 ```
 
 握手域名保持默认的 `mc.hypixel.net` —— Hypixel 按握手里的域名路由，配置文件里不写就是它，别改成加速商的域名。
+
+## 自定义披风（OptiFine / Badlion）
+
+只替换你自己的 OptiFine 披风，其他玩家的 OptiFine 披风照常显示（本地 `capes` 里没有的名字会转发官方）。
+
+**1. 放披风图**
+
+把 64×32 的 PNG 命名为 `你的游戏名.png`，放进程序目录的 `capes\` 文件夹，例如 `capes\Steve.png`。文件名必须和玩家名一致（大小写不敏感）。
+
+**2. hosts**
+
+用管理员权限在 `C:\Windows\System32\drivers\etc\hosts` 加两行：
+
+```
+127.0.0.1 s.optifine.net
+127.0.0.1 forward-of.badlion.net
+```
+
+**3. 启动**
+
+右键 `Start.bat` → 以管理员身份运行（80 端口需要管理员权限；脚本会自动停掉占着 80 的 IIS）。`config.json` 里 `cape.enabled` 保持 `true` 即可。
+
+**4. 重启游戏**
+
+完全退出并重启客户端再进服务器（OptiFine 会把“没披风”缓存在客户端进程里，只重连不生效）。
+
+**说明**
+
+- 普通 OptiFine 1.8.9 启动器：走 `http://s.optifine.net/capes/<名字>.png`，只需要 hosts 第一行。
+- Badlion 客户端：走 `https://forward-of.badlion.net`，代理内置了自签证书并会在启动时自动生成信任库、设置用户环境变量 `JAVA_TOOL_OPTIONS`；首次启动后需要重启一次 Badlion 启动器。
+- 不想用披风：`config.json` 里把 `cape.enabled` 改成 `false`，并把 hosts 那两行删掉。
 
 ## 配置
 

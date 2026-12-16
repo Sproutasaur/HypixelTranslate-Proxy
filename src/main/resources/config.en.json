@@ -20,6 +20,15 @@
   "handshakeHost": "mc.hypixel.net",
   "handshakePort": 25565,
 
+  // Fake cape (OptiFine only): the client fetches http://s.optifine.net/capes/<name>.png
+  // over plain HTTP with no account check. Point s.optifine.net at this machine in hosts,
+  // and this server returns capes/<name>.png; unknown names get 404.
+  "cape": {
+    "enabled": false,               // creates the capes folder next to the jar when enabled
+    "port": 80,                     // the OptiFine URL has no port, so it must be 80 (admin on Windows)
+    "dir": "capes"                  // file name = player name (use your own name)
+  },
+
   "translate": {
     // OpenAI-compatible endpoint. Defaults to OpenAI; you can also use
     // OpenRouter (https://openrouter.ai/api/v1) or Groq (https://api.groq.com/openai/v1).
@@ -54,18 +63,17 @@
     "dedupSeconds": 60,
 
     // Messages starting with these are never translated; Tab NPCs with these prefixes are not looked up either.
-    "skipPrefixes": ["[NPC]"],
 
     // Slang / filler words that never need translating.
     "skipWords": [
       "gg", "ggwp", "wp", "ez", "ezpz", "l", "ll", "lol", "lmao", "lmfao", "rofl",
       "xd", "omg", "kek", "kekw", "rip", "gl", "hf", "glhf", "gf",
       "hi", "hey", "yo", "sup", "ty", "thx", "tyt", "brb", "afk", "gtg",
-      "ok", "okay", "nvm", "o7", "salute", "f", "ff", "w", "pog"
+      "ok", "okay", "nvm", "o7", "salute", "f", "ff", "w", "pog", "inc"
     ],
 
     // English system prompt so a non-Chinese model gets the same instructions.
-    "systemPrompt": "You are a translator for Minecraft chat. The request gives a target language and a chat line. Translate the chat line into that target language and output exactly one line: the translation only. Do not add quotes, a 'Translation:' label, explanations, romanization, or notes. Keep the speaker prefix (for example 'Steve:') unchanged; translate only the message after it. Do not translate player names, team names, ranks, numbers, coordinates, URLs, item IDs, commands beginning with '/', or § colour codes. Leave Minecraft terms and slang natural instead of literal: gg, ez, wp, gl, hf, creeper, nether, ender, bedwars, skyblock, FKDR. Preserve the original tone, including casual, joking, or toxic wording, and keep it as short as the original. If the chat line is already in the target language or is only slang, return it unchanged."
+    "systemPrompt": "You are a chat translator for Minecraft Hypixel, specifically the Bed Wars mode. Translate the player chat into the target language and output exactly one line: the translation only. Do not add quotes, labels, explanations, romanization, or notes. Keep speaker prefixes unchanged and translate only the message after them. Do not translate player names, rank/team tags ([MVP+], [VIP], [BED WARS]), numbers, coordinates, URLs, item IDs, commands beginning with '/', or section colour codes. Understand Bed Wars slang by intent instead of translating literally: rush, def, inc (incoming/enemy at bed), bed, final/fk, teamwipe, clutch, carry, fireball, tnt, bridge, mid, base, gen, dia/diamond, em/emerald, pot/pots, gapple, kb, combo, lag, hack/hacker, sniper, tool, trap, invis, jump, speed; gg, ez, wp, glhf, l, rip. Handle abbreviations, typos, and broken grammar by what the player actually means. Preserve the original tone (friendly, sarcastic, joking, or toxic) and keep it short and colloquial. If the text is already in the target language or is only names/symbols/slang, return it unchanged.",
   },
 
   "tab": {

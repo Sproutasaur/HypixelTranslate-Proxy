@@ -91,11 +91,12 @@ public final class Nametags {
             case 2 -> b.skipBytes(4);                       // int
             case 3 -> b.skipBytes(4);                       // float
             case 4 -> Buf.readString(b);                    // string
-            case 5 -> {                                     // item stack
+            case 5 -> {                                     // item stack: short id, byte count, short damage, byte nbt
                 short item = b.readShort();
-                if (item < 0) return true;
-                if (b.readByte() >= 0) return false;        // 带 NBT 就放弃解析
-                b.skipBytes(2);
+                if (item < 0) return true;                  // 空槽位，后面没有字段
+                b.readByte();                               // count
+                b.skipBytes(2);                             // damage
+                if (b.readByte() != 0) return false;        // 带 NBT 就放弃解析
             }
             case 6 -> b.skipBytes(12);                      // 3 × int
             case 7 -> b.skipBytes(12);                      // 3 × float
